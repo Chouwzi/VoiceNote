@@ -270,6 +270,7 @@ function WorkspaceShellInner() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [studioControlsOpen, setStudioControlsOpen] = useState<boolean>(false);
   const [editorMode, setEditorMode] = useState<EditorMode>('live');
+  const previousCaptureStateRef = useRef(capture.state.captureState);
   const [courseDialogOpen, setCourseDialogOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -445,10 +446,12 @@ function WorkspaceShellInner() {
   }, []);
 
   useEffect(() => {
-    if (capture.state.captureState !== 'IDLE' && editorMode !== 'live') {
+    const previousCaptureState = previousCaptureStateRef.current;
+    previousCaptureStateRef.current = capture.state.captureState;
+    if (previousCaptureState === 'IDLE' && capture.state.captureState !== 'IDLE') {
       setEditorMode('live');
     }
-  }, [capture.state.captureState, editorMode]);
+  }, [capture.state.captureState]);
 
   // Surface a helpful warning toast if microphone is paused by another app
   useEffect(() => {
@@ -1442,8 +1445,19 @@ function WorkspaceShellInner() {
     pendingCaptureOp !== null || capture.state.captureState === 'FINALIZING';
   const editorHasVisualBlocks =
     editorBlocksState.lectureId === doc.state.activeLectureId && editorBlocksState.hasBlocks;
+  const isActiveLectureCapturing =
+    capture.state.captureState !== 'IDLE' &&
+    capture.state.captureState !== 'FINALIZING' &&
+    capture.state.lectureId === doc.state.activeLectureId;
   const showListeningEmpty =
-    isCapturing && doc.state.blocks.length === 0 && !editorHasVisualBlocks;
+    isActiveLectureCapturing && doc.state.blocks.length === 0 && !editorHasVisualBlocks;
+  const canEditActiveLectureNotes = Boolean(
+    activeLecture &&
+      !showListeningEmpty &&
+      (activeLecture.status === 'COMPLETED' ||
+        activeLecture.status === 'PAUSED' ||
+        isActiveLectureCapturing),
+  );
   const showPlayer = playback.state.lectureId !== null;
 
   // Cold-only AudioStatus projection for MobileFloatingDock (does not subscribe to hot RMS/elapsed ticks).
@@ -1476,6 +1490,7 @@ function WorkspaceShellInner() {
       theme={vault.state.theme}
       activeCourse={activeCourse}
       activeLecture={activeLecture}
+      canEditNotes={canEditActiveLectureNotes}
       audioStatus={capture.state}
       isOnline={isOnline}
       editorMode={editorMode}
@@ -1562,7 +1577,7 @@ function WorkspaceShellInner() {
           </span>
         </div>
 
-        {!isCapturing && activeLecture !== null ? (
+        {canEditActiveLectureNotes ? (
           <button
             type="button"
             data-testid="mobile-edit-toggle"
@@ -1806,6 +1821,7 @@ function WorkspaceShellInner() {
                   theme={vault.state.theme}
                   activeCourse={activeCourse}
                   activeLecture={activeLecture}
+                  canEditNotes={canEditActiveLectureNotes}
                   audioStatus={capture.state}
                   isOnline={isOnline}
                   editorMode={editorMode}
@@ -1961,6 +1977,9 @@ function WorkspaceShellInner() {
                         mode={editorMode}
                         theme={vault.state.theme}
                         activePlaybackMs={null}
+                        isCapturing={
+                          isCapturing && capture.state.lectureId === doc.state.activeLectureId
+                        }
                         highlightedBlockId={highlightedBlockId}
                         restoreAnchorBlockId={restoreAnchorBlockId}
                         headerSlot={isCompact ? renderMobileInlineMeta() : renderDesktopMetaBar()}
@@ -2093,6 +2112,7 @@ function WorkspaceShellInner() {
         activeCourse={activeCourse}
         activeLecture={activeLecture}
         isCapturing={isCapturing}
+        canEditNotes={canEditActiveLectureNotes}
         editorMode={editorMode}
         isStarred={activeLecture ? isStarred(activeLecture.id) : false}
         captureSources={capture.state.captureSources}
